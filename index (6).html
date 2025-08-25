@@ -1,0 +1,847 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Presentr - AI-Powered Modern Presentations</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0a0f;
+            color: #ffffff;
+            overflow: hidden;
+        }
+
+        .presentation-container {
+            height: 100vh;
+            position: relative;
+            background: linear-gradient(135deg, #0a0a0f 0%, #1a1a2e 50%, #16213e 100%);
+        }
+
+        .slide {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: all 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            transform: translateX(100px);
+            padding: 4rem;
+        }
+
+        .slide.active {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .slide.prev {
+            transform: translateX(-100px);
+        }
+
+        /* Background Pattern */
+        .slide::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                radial-gradient(circle at 20% 20%, rgba(52, 152, 219, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(155, 89, 182, 0.08) 0%, transparent 50%),
+                radial-gradient(circle at 40% 60%, rgba(46, 204, 113, 0.05) 0%, transparent 50%);
+            z-index: 1;
+        }
+
+        .slide-content {
+            position: relative;
+            z-index: 10;
+            max-width: 1200px;
+            width: 100%;
+            text-align: center;
+        }
+
+        /* Typography */
+        .slide-title {
+            font-size: clamp(3rem, 8vw, 8rem);
+            font-weight: 900;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: gradient-shift 4s ease infinite;
+            margin-bottom: 2rem;
+            line-height: 0.9;
+            letter-spacing: -0.02em;
+        }
+
+        .slide-subtitle {
+            font-size: clamp(1.2rem, 3vw, 2rem);
+            color: rgba(255, 255, 255, 0.8);
+            font-weight: 300;
+            margin-bottom: 3rem;
+            line-height: 1.4;
+        }
+
+        .slide-text {
+            font-size: 1.2rem;
+            color: rgba(255, 255, 255, 0.7);
+            line-height: 1.6;
+            margin-bottom: 2rem;
+        }
+
+        @keyframes gradient-shift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+
+        /* Cards and Content Blocks */
+        .content-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            margin: 3rem 0;
+        }
+
+        .feature-card {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 2rem;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .feature-card:hover {
+            transform: translateY(-10px);
+            border-color: rgba(102, 126, 234, 0.4);
+            box-shadow: 0 20px 40px rgba(102, 126, 234, 0.2);
+        }
+
+        .card-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            color: #667eea;
+        }
+
+        .card-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            color: #ffffff;
+        }
+
+        .card-text {
+            color: rgba(255, 255, 255, 0.7);
+            line-height: 1.6;
+        }
+
+        /* Stats Display */
+        .stats-container {
+            display: flex;
+            justify-content: space-around;
+            margin: 3rem 0;
+            flex-wrap: wrap;
+            gap: 2rem;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-number {
+            font-size: 3.5rem;
+            font-weight: 900;
+            color: #667eea;
+            margin-bottom: 0.5rem;
+            font-family: 'Inter', sans-serif;
+        }
+
+        .stat-label {
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.6);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        /* Competitive Comparison */
+        .comparison-table {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 20px;
+            padding: 2rem;
+            margin: 2rem 0;
+        }
+
+        .comparison-row {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr 1fr;
+            gap: 2rem;
+            padding: 1rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            align-items: center;
+        }
+
+        .comparison-row:last-child {
+            border-bottom: none;
+        }
+
+        .comparison-header {
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .check-mark {
+            color: #00ff88;
+            font-size: 1.2rem;
+        }
+
+        .x-mark {
+            color: #ff4757;
+            font-size: 1.2rem;
+        }
+
+        /* Navigation */
+        .navigation {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            gap: 1rem;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(20px);
+            padding: 1rem;
+            border-radius: 50px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .nav-button {
+            width: 50px;
+            height: 50px;
+            border: 1px solid rgba(102, 126, 234, 0.4);
+            border-radius: 50%;
+            background: transparent;
+            color: #667eea;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+        }
+
+        .nav-button:hover,
+        .nav-button.active {
+            background: #667eea;
+            color: #ffffff;
+            box-shadow: 0 0 30px rgba(102, 126, 234, 0.4);
+            transform: scale(1.1);
+        }
+
+        .slide-counter {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(20px);
+            padding: 1rem 2rem;
+            border-radius: 50px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-family: 'Inter', sans-serif;
+            color: #667eea;
+            font-weight: 700;
+        }
+
+        /* Pricing Cards */
+        .pricing-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 2rem;
+            margin: 2rem 0;
+        }
+
+        .pricing-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 2.5rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .pricing-card.popular {
+            border-color: #667eea;
+            background: rgba(102, 126, 234, 0.1);
+        }
+
+        .pricing-card.popular::before {
+            content: 'MOST POPULAR';
+            position: absolute;
+            top: 1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #667eea;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+
+        .pricing-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+        }
+
+        .pricing-price {
+            font-size: 3rem;
+            font-weight: 900;
+            color: #667eea;
+            margin-bottom: 2rem;
+        }
+
+        .pricing-features {
+            list-style: none;
+            text-align: left;
+        }
+
+        .pricing-features li {
+            padding: 0.5rem 0;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .pricing-features li::before {
+            content: '✓';
+            color: #00ff88;
+            font-weight: bold;
+            margin-right: 1rem;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .slide {
+                padding: 2rem 1rem;
+            }
+            
+            .content-grid {
+                grid-template-columns: 1fr;
+                gap: 1rem;
+            }
+            
+            .stats-container {
+                flex-direction: column;
+                gap: 1rem;
+            }
+            
+            .comparison-row {
+                grid-template-columns: 1fr;
+                gap: 1rem;
+                text-align: center;
+            }
+            
+            .pricing-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Loading Animation */
+        .loading-dots {
+            display: inline-flex;
+            gap: 0.5rem;
+            margin: 2rem 0;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #667eea;
+            animation: pulse 1.4s ease-in-out infinite both;
+        }
+
+        .dot:nth-child(1) { animation-delay: -0.32s; }
+        .dot:nth-child(2) { animation-delay: -0.16s; }
+        .dot:nth-child(3) { animation-delay: 0s; }
+
+        @keyframes pulse {
+            0%, 80%, 100% {
+                transform: scale(0);
+                opacity: 0.5;
+            }
+            40% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="presentation-container">
+        
+        <!-- Slide Counter -->
+        <div class="slide-counter" id="slideCounter">01 / 11</div>
+
+        <!-- Slide 1: Title -->
+        <div class="slide active">
+            <div class="slide-content">
+                <h1 class="slide-title">Presentr</h1>
+                <p class="slide-subtitle">AI-Powered Modern Presentations</p>
+                <div class="slide-text">Transform ideas into interactive web experiences</div>
+                <div class="loading-dots">
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 2: Problem -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">The Problem</h1>
+                <p class="slide-subtitle">Traditional presentations are broken</p>
+                
+                <div class="content-grid">
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-clock"></i></div>
+                        <h3 class="card-title">Design Bottleneck</h3>
+                        <p class="card-text">Takes 4-6 hours to create a professional presentation from scratch</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-copy"></i></div>
+                        <h3 class="card-title">Template Fatigue</h3>
+                        <p class="card-text">Everyone uses the same boring layouts and designs</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-ban"></i></div>
+                        <h3 class="card-title">No Interactivity</h3>
+                        <p class="card-text">Static slides can't compete with modern web experiences</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 3: Solution -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Our Solution</h1>
+                <p class="slide-subtitle">What if you could create stunning presentations as easily as writing an email?</p>
+                
+                <div class="slide-text" style="max-width: 800px; margin: 0 auto;">
+                    Presentr is the world's first AI presentation platform that generates modern, interactive web presentations from simple text prompts.
+                </div>
+
+                <div class="feature-card" style="max-width: 600px; margin: 2rem auto; text-align: left;">
+                    <h3 style="color: #667eea; margin-bottom: 1rem;">How it works:</h3>
+                    <ol style="color: rgba(255, 255, 255, 0.8); line-height: 2;">
+                        <li><strong>Describe your presentation</strong> - "Create a product launch deck"</li>
+                        <li><strong>Upload brand assets</strong> - Logo, colors, fonts</li>
+                        <li><strong>Watch AI generate</strong> - Complete presentation with 3D effects</li>
+                        <li><strong>Collaborate & refine</strong> - Real-time editing</li>
+                        <li><strong>Present beautifully</strong> - Interactive web experience</li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 4: Key Features -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Revolutionary Features</h1>
+                
+                <div class="content-grid">
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-robot"></i></div>
+                        <h3 class="card-title">AI-Powered Generation</h3>
+                        <p class="card-text">Transforms natural language into complete presentations with context understanding</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-globe"></i></div>
+                        <h3 class="card-title">Modern Web Technology</h3>
+                        <p class="card-text">Built with React, Three.js - interactive elements and 3D effects</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-palette"></i></div>
+                        <h3 class="card-title">Elegant Design System</h3>
+                        <p class="card-text">Sophisticated aesthetics with automatic brand integration</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-users"></i></div>
+                        <h3 class="card-title">Real-Time Collaboration</h3>
+                        <p class="card-text">Live cursor sharing and simultaneous editing like Figma</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 5: Market Opportunity -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Market Opportunity</h1>
+                <p class="slide-subtitle">A massive, growing market waiting for innovation</p>
+                
+                <div class="stats-container">
+                    <div class="stat-item">
+                        <div class="stat-number">$12.8B</div>
+                        <div class="stat-label">Global Market</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number">24%</div>
+                        <div class="stat-label">CAGR Growth</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number">500M+</div>
+                        <div class="stat-label">Daily Presentations</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number">$50B+</div>
+                        <div class="stat-label">Time Wasted Annually</div>
+                    </div>
+                </div>
+
+                <div class="feature-card" style="max-width: 700px; margin: 2rem auto;">
+                    <h3 style="color: #667eea; margin-bottom: 1rem;">Market Gaps</h3>
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; text-align: left;">
+                        <div>• No AI-first presentation tools</div>
+                        <div>• Limited interactivity in existing solutions</div>
+                        <div>• Poor collaboration features</div>
+                        <div>• Outdated design paradigms</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 6: Target Market -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Target Market</h1>
+                
+                <div class="content-grid">
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-briefcase"></i></div>
+                        <h3 class="card-title">Business Professionals</h3>
+                        <p class="card-text">Startup founders, sales teams, executives creating investor pitches and client presentations</p>
+                        <div style="color: #667eea; font-weight: 600; margin-top: 1rem;">50M+ professionals globally</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-bullhorn"></i></div>
+                        <h3 class="card-title">Marketing Teams</h3>
+                        <p class="card-text">Campaign presentations, brand storytelling, creative agencies serving multiple clients</p>
+                        <div style="color: #667eea; font-weight: 600; margin-top: 1rem;">15M+ marketing professionals</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="card-icon"><i class="fas fa-chart-line"></i></div>
+                        <h3 class="card-title">Consultants</h3>
+                        <p class="card-text">Management consultants, design agencies, training and education providers</p>
+                        <div style="color: #667eea; font-weight: 600; margin-top: 1rem;">25M+ consultants globally</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 7: Competitive Advantage -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Competitive Advantage</h1>
+                <p class="slide-subtitle">How we're different from existing solutions</p>
+                
+                <div class="comparison-table">
+                    <div class="comparison-row comparison-header">
+                        <div>Features</div>
+                        <div>Presentr</div>
+                        <div>PowerPoint</div>
+                        <div>Canva</div>
+                    </div>
+                    <div class="comparison-row">
+                        <div>AI-Generated Content</div>
+                        <div><i class="fas fa-check check-mark"></i></div>
+                        <div><i class="fas fa-times x-mark"></i></div>
+                        <div><i class="fas fa-times x-mark"></i></div>
+                    </div>
+                    <div class="comparison-row">
+                        <div>Interactive Web Presentations</div>
+                        <div><i class="fas fa-check check-mark"></i></div>
+                        <div><i class="fas fa-times x-mark"></i></div>
+                        <div><i class="fas fa-times x-mark"></i></div>
+                    </div>
+                    <div class="comparison-row">
+                        <div>3D Effects & Animations</div>
+                        <div><i class="fas fa-check check-mark"></i></div>
+                        <div><i class="fas fa-times x-mark"></i></div>
+                        <div><i class="fas fa-times x-mark"></i></div>
+                    </div>
+                    <div class="comparison-row">
+                        <div>Real-time Collaboration</div>
+                        <div><i class="fas fa-check check-mark"></i></div>
+                        <div><i class="fas fa-times x-mark"></i></div>
+                        <div><i class="fas fa-check check-mark"></i></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 8: Business Model -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Business Model</h1>
+                <p class="slide-subtitle">SaaS pricing designed for scalable growth</p>
+                
+                <div class="pricing-container">
+                    <div class="pricing-card">
+                        <h3 class="pricing-title">Starter</h3>
+                        <div class="pricing-price">Free</div>
+                        <ul class="pricing-features">
+                            <li>5 presentations/month</li>
+                            <li>10 AI generations</li>
+                            <li>Basic templates</li>
+                            <li>Community support</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="pricing-card popular">
+                        <h3 class="pricing-title">Professional</h3>
+                        <div class="pricing-price">$19<span style="font-size: 1rem;">/month</span></div>
+                        <ul class="pricing-features">
+                            <li>Unlimited presentations</li>
+                            <li>100 AI generations/month</li>
+                            <li>Brand asset integration</li>
+                            <li>Real-time collaboration</li>
+                            <li>Priority support</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="pricing-card">
+                        <h3 class="pricing-title">Enterprise</h3>
+                        <div class="pricing-price">$49<span style="font-size: 1rem;">/user</span></div>
+                        <ul class="pricing-features">
+                            <li>Unlimited everything</li>
+                            <li>Custom brand systems</li>
+                            <li>Advanced collaboration</li>
+                            <li>API access</li>
+                            <li>Dedicated support</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 9: Revenue Projections -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Revenue Projections</h1>
+                <p class="slide-subtitle">Aggressive but achievable growth trajectory</p>
+                
+                <div class="stats-container">
+                    <div class="stat-item">
+                        <div class="stat-number">$500K</div>
+                        <div class="stat-label">Year 1 ARR</div>
+                        <div style="color: rgba(255, 255, 255, 0.5); margin-top: 0.5rem;">1,000 paying users</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number">$2.5M</div>
+                        <div class="stat-label">Year 2 ARR</div>
+                        <div style="color: rgba(255, 255, 255, 0.5); margin-top: 0.5rem;">5,000 paying users</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-number">$10M</div>
+                        <div class="stat-label">Year 3 ARR</div>
+                        <div style="color: rgba(255, 255, 255, 0.5); margin-top: 0.5rem;">20,000 paying users</div>
+                    </div>
+                </div>
+
+                <div class="feature-card" style="max-width: 800px; margin: 3rem auto;">
+                    <h3 style="color: #667eea; margin-bottom: 1.5rem;">Growth Strategy</h3>
+                    <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 2rem; text-align: left;">
+                        <div>
+                            <strong>Product-Led Growth</strong><br>
+                            Free tier drives viral adoption and conversion
+                        </div>
+                        <div>
+                            <strong>Enterprise Sales</strong><br>
+                            Direct sales to large organizations and teams
+                        </div>
+                        <div>
+                            <strong>API Monetization</strong><br>
+                            Developer platform for custom integrations
+                        </div>
+                        <div>
+                            <strong>Partnership Channel</strong><br>
+                            Integration with design tools and platforms
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 10: Technology Stack -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Technology Stack</h1>
+                <p class="slide-subtitle">Modern, scalable architecture built for performance</p>
+                
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 3rem; margin-top: 3rem;">
+                    <div class="feature-card">
+                        <h3 style="color: #667eea; margin-bottom: 1.5rem;">Frontend Innovation</h3>
+                        <div style="text-align: left; line-height: 2;">
+                            <div><strong>React 18</strong> - Modern component architecture</div>
+                            <div><strong>Three.js</strong> - 3D graphics and particles</div>
+                            <div><strong>Framer Motion</strong> - Professional animations</div>
+                            <div><strong>Tailwind CSS</strong> - Utility-first styling</div>
+                            <div><strong>Vite</strong> - Lightning-fast development</div>
+                        </div>
+                    </div>
+                    
+                    <div class="feature-card">
+                        <h3 style="color: #667eea; margin-bottom: 1.5rem;">Backend Power</h3>
+                        <div style="text-align: left; line-height: 2;">
+                            <div><strong>Ruby on Rails 7</strong> - Robust API framework</div>
+                            <div><strong>PostgreSQL</strong> - Reliable data storage</div>
+                            <div><strong>OpenAI GPT-4</strong> - Advanced AI generation</div>
+                            <div><strong>Docker</strong> - Secure code execution</div>
+                            <div><strong>JWT</strong> - Secure authentication</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="feature-card" style="margin-top: 2rem;">
+                    <h3 style="color: #667eea; margin-bottom: 1rem;">AI & Security Features</h3>
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem;">
+                        <div>Custom GPT prompts for presentation generation</div>
+                        <div>Sandboxed execution for interactive elements</div>
+                        <div>Real-time collaboration with WebSockets</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Slide 11: Call to Action -->
+        <div class="slide">
+            <div class="slide-content">
+                <h1 class="slide-title">Join the Revolution</h1>
+                <p class="slide-subtitle">Transform how the world creates presentations</p>
+                
+                <div class="slide-text" style="max-width: 800px; margin: 2rem auto 3rem;">
+                    We're not just building another slide tool - we're creating the future of visual communication. 
+                    A world where anyone can create stunning, interactive presentations that engage audiences and drive results.
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation Controls -->
+        <div class="navigation">
+            <button class="nav-button" id="prevSlide"><i class="fas fa-chevron-left"></i></button>
+            <button class="nav-button" id="nextSlide"><i class="fas fa-chevron-right"></i></button>
+        </div>
+    </div>
+
+    <script>
+        // JavaScript for slide navigation
+        document.addEventListener('DOMContentLoaded', () => {
+            const slides = document.querySelectorAll('.slide');
+            const prevButton = document.getElementById('prevSlide');
+            const nextButton = document.getElementById('nextSlide');
+            const slideCounter = document.getElementById('slideCounter');
+            let currentSlide = 0;
+
+            // Function to update slide visibility
+            function updateSlides() {
+                slides.forEach((slide, index) => {
+                    slide.classList.remove('active', 'prev');
+                    if (index === currentSlide) {
+                        slide.classList.add('active');
+                    } else if (index === currentSlide - 1 || (currentSlide === 0 && index === slides.length - 1)) {
+                        slide.classList.add('prev');
+                    }
+                });
+
+                // Update slide counter
+                slideCounter.textContent = `${String(currentSlide + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+            }
+
+            // Initial slide setup
+            updateSlides();
+
+            // Next slide handler
+            nextButton.addEventListener('click', () => {
+                currentSlide = (currentSlide + 1) % slides.length;
+                updateSlides();
+            });
+
+            // Previous slide handler
+            prevButton.addEventListener('click', () => {
+                currentSlide = (currentSlide - 1 + slides.length) % slides.length;
+                updateSlides();
+            });
+
+            // Keyboard navigation
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowRight') {
+                    currentSlide = (currentSlide + 1) % slides.length;
+                    updateSlides();
+                } else if (e.key === 'ArrowLeft') {
+                    currentSlide = (currentSlide - 1 + slides.length) % slides.length;
+                    updateSlides();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
